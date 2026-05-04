@@ -1,0 +1,326 @@
+GAME MANAGER 
+
+-------------------------------------------------------------------------------------
+
+using UnityEngine;
+using TMPro;
+
+public class GameManager : MonoBehaviour
+{
+    // -----------------------------
+    //  CLICKER CORE VARIABLES
+    // -----------------------------
+    public int score = 0;                     // Player's current score
+    public int clickValue = 1;                // How much each click adds
+    public TextMeshProUGUI scoreText;         // UI reference
+
+    // -----------------------------
+    //  AUTO-CLICKER VARIABLES
+    // -----------------------------
+    public bool autoClickerUnlocked = false;  // Has the player bought it?
+    public float autoClickInterval = 1f;      // How often auto-click happens (seconds)
+
+    // -----------------------------
+    //  AUTO-CLICKER SPEED UPGRADE
+    // -----------------------------
+    public bool autoClickerSpeedUnlocked = false; // Has the speed upgrade been bought?
+
+    // -----------------------------
+    //  MULTIPLIER UPGRADE
+    // -----------------------------
+    public bool multiplierUnlocked = false;   // Has the multiplier been bought?
+
+    // -----------------------------
+    //  FLOATING CRYSTAL EFFECT
+    // -----------------------------
+    public GameObject floatingCrystalPrefab;  // Prefab to spawn
+    public Transform canvasTransform;         // Canvas to spawn under
+    public RectTransform crystalTransform; // reference to the main clickable crystal
+
+    void Start()
+    {
+        UpdateScoreUI();
+
+        // Start auto-clicker if already unlocked (future save system)
+        if (autoClickerUnlocked)
+        {
+            InvokeRepeating(nameof(AutoClick), autoClickInterval, autoClickInterval);
+        }
+    }
+
+    // -----------------------------
+    //  CLICKING LOGIC
+    // -----------------------------
+    public void AddScore()
+    {
+        score += clickValue;
+        UpdateScoreUI();
+        SpawnFloatingCrystal();   // NEW: spawn crystal effect
+    }
+
+    // -----------------------------
+    //  AUTO-CLICKER LOGIC
+    // -----------------------------
+    public void AutoClick()
+    {
+        AddScore();
+    }
+
+    // -----------------------------
+    //  FLOATING CRYSTAL SPAWNER
+    // -----------------------------
+    public void SpawnFloatingCrystal()
+    {
+        GameObject fc = Instantiate(floatingCrystalPrefab, canvasTransform);
+
+        // spawn slightly above the main crystal (tweak 80f as you like)
+        Vector3 spawnPos = crystalTransform.position + new Vector3(0f, 350f, 0f);
+        fc.transform.position = spawnPos;
+    }
+
+
+    // -----------------------------
+    //  UI UPDATE
+    // -----------------------------
+    public void UpdateScoreUI()
+    {
+        scoreText.text = "Score: " + score;
+    }
+}
+
+-------------------------------------------------------------------------------------
+
+BUTTON CLICK ANIMATION 
+
+-------------------------------------------------------------------------------------
+
+using UnityEngine;
+
+public class ButtonClickAnimation : MonoBehaviour
+{
+    public Transform target;
+    public float scaleAmount = 1.1f;
+    public float speed = 10f;
+
+    Vector3 originalScale;
+
+    void Start()
+    {
+        originalScale = target.localScale;
+    }
+
+    public void Animate()
+    {
+        StopAllCoroutines();
+        StartCoroutine(Pop());
+    }
+
+    System.Collections.IEnumerator Pop()
+    {
+        target.localScale = originalScale * scaleAmount;
+        yield return new WaitForSeconds(0.05f);
+        target.localScale = originalScale;
+    }
+}
+
+-------------------------------------------------------------------------------------
+
+UPGRADE BUTTON 
+
+-------------------------------------------------------------------------------------
+
+using UnityEngine;
+
+public class UpgradeButton : MonoBehaviour
+{
+    public GameManager gameManager;
+    public int cost = 150;
+
+    public void BuyAutoClicker()
+    {
+        // Check if player has enough score and hasn't bought it yet
+        if (gameManager.score >= cost && !gameManager.autoClickerUnlocked)
+        {
+            // Deduct cost
+            gameManager.score -= cost;
+            gameManager.UpdateScoreUI();
+
+            // Unlock auto-clicker
+            gameManager.autoClickerUnlocked = true;
+
+            // Start auto-clicking
+            gameManager.InvokeRepeating(nameof(gameManager.AutoClick),
+                                        gameManager.autoClickInterval,
+                                        gameManager.autoClickInterval);
+
+            // Hide the button after purchase
+            gameObject.SetActive(false);
+        }
+    }
+}
+
+-------------------------------------------------------------------------------------
+
+MULTIPLIER UPGRADE 
+
+-------------------------------------------------------------------------------------
+
+using UnityEngine;
+using UnityEngine.UI;
+
+public class MultiplierUpgrade : MonoBehaviour
+{
+    public GameManager gameManager;
+    public int cost = 250;
+    public int newClickValue = 2;
+    public Button button;
+
+    void Update()
+    {
+        // Enable only when player can afford it AND hasn't bought it yet
+        button.interactable = (gameManager.score >= cost && !gameManager.multiplierUnlocked);
+    }
+
+    public void BuyMultiplier()
+    {
+        if (gameManager.score >= cost && !gameManager.multiplierUnlocked)
+        {
+            gameManager.score -= cost;
+            gameManager.UpdateScoreUI();
+
+            // Apply the upgrade
+            gameManager.clickValue = newClickValue;
+            gameManager.multiplierUnlocked = true;
+
+            // Hide the button after purchase
+            gameObject.SetActive(false);
+        }
+    }
+}
+
+-------------------------------------------------------------------------------------
+
+AUTO CLICKER UPGRADE SPEED 
+
+-------------------------------------------------------------------------------------
+
+using UnityEngine;
+using UnityEngine.UI;
+
+public class AutoClickerSpeedUpgrade : MonoBehaviour
+{
+    public GameManager gameManager;
+    public int cost = 500;
+    public float newInterval = 0.5f;
+    public Button button;
+
+    void Update()
+    {
+        // Only clickable if:
+        // - Player can afford it
+        // - Auto-clicker is already unlocked
+        // - Speed upgrade not purchased yet
+        button.interactable = (
+            gameManager.score >= cost &&
+            gameManager.autoClickerUnlocked &&
+            !gameManager.autoClickerSpeedUnlocked
+        );
+    }
+
+    public void BuySpeedUpgrade()
+    {
+        if (gameManager.score >= cost &&
+            gameManager.autoClickerUnlocked &&
+            !gameManager.autoClickerSpeedUnlocked)
+        {
+            gameManager.score -= cost;
+            gameManager.UpdateScoreUI();
+
+            // Mark upgrade as purchased
+            gameManager.autoClickerSpeedUnlocked = true;
+
+            // Update the interval
+            gameManager.autoClickInterval = newInterval;
+
+            // Restart auto-clicker with new speed
+            gameManager.CancelInvoke(nameof(gameManager.AutoClick));
+            gameManager.InvokeRepeating(nameof(gameManager.AutoClick),
+                                        newInterval,
+                                        newInterval);
+
+            // Hide the button after purchase
+            gameObject.SetActive(false);
+        }
+    }
+}
+
+------------------------------------------------------------------------------------- 
+
+AUDIO MANAGER 
+
+------------------------------------------------------------------------------------- 
+
+using UnityEngine;
+
+public class AudioManager : MonoBehaviour
+{
+    public static AudioManager instance;
+
+    public AudioSource sfxSource;
+
+    public AudioClip clickSound;
+    public AudioClip upgradeSound;
+
+    void Awake()
+    {
+        instance = this;
+    }
+
+    public void PlayClick()
+    {
+        sfxSource.PlayOneShot(clickSound);
+    }
+
+    public void PlayUpgrade()
+    {
+        sfxSource.PlayOneShot(upgradeSound);
+    }
+}
+
+------------------------------------------------------------------------------------- 
+
+FLOATING CRYSTAL ANIMATION 
+
+------------------------------------------------------------------------------------- 
+
+using UnityEngine;
+
+public class FloatingCrystal : MonoBehaviour
+{
+    public float moveSpeed = 50f;
+    public float fadeSpeed = 2f;
+
+    private CanvasGroup canvasGroup;
+
+    void Start()
+    {
+        canvasGroup = GetComponent<CanvasGroup>();
+    }
+
+    void Update()
+    {
+        // Move upward
+        transform.Translate(Vector3.up * moveSpeed * Time.deltaTime);
+
+        // Fade out
+        canvasGroup.alpha -= fadeSpeed * Time.deltaTime;
+
+        // Destroy when invisible
+        if (canvasGroup.alpha <= 0)
+        {
+            Destroy(gameObject);
+        }
+    }
+}
+
+
